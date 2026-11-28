@@ -20,11 +20,20 @@ class Body:
     designation: str  # international designator, e.g. "1977-084A", may be ""
 
 
+class HorizonsError(FetchError):
+    """Horizons answered, with an error about the query (no data for that
+    body or time, unknown body...). Retrying soon won't help."""
+
+
 def _query(params: dict) -> str:
     url = API + "?" + urllib.parse.urlencode({"format": "json", **params})
-    body = json.loads(get(url))
+    text = get(url)
+    try:
+        body = json.loads(text)
+    except ValueError as e:
+        raise FetchError(f"Horizons: not JSON: {text[:200].strip()}") from e
     if "error" in body:
-        raise FetchError(f"Horizons: {body['error']}")
+        raise HorizonsError(f"Horizons: {' '.join(str(body['error']).split())}")
     return body.get("result", "")
 
 
@@ -92,15 +101,13 @@ def _ut(unix: float) -> str:
 def ephemeris(body_id: str, start_unix: float, stop_unix: float, step_minutes: int) -> Ephemeris:
     """Geocentric astrometric RA/Dec (ICRF) and range, sampled every step.
 
-    A craft with no data for the window comes back with no rows and Horizons'
-    reason in message (it reports that as an API error); other failures raise.
+    When Horizons itself refuses (no data for the window, unknown body), the
+    result has no rows and its reason in message. Network failures raise.
     """
     try:
         result = _ephemeris_query(body_id, start_unix, stop_unix, step_minutes)
-    except FetchError as e:
-        if "No ephemeris" in str(e):
-            return Ephemeris([], str(e).removeprefix("Horizons: ").strip())
-        raise
+    except HorizonsError as e:
+        return Ephemeris([], str(e).removeprefix("Horizons: ").strip()[:300])
     return parse_ephemeris(result)
 
 

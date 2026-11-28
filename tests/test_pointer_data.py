@@ -84,7 +84,7 @@ class HorizonsTests(unittest.TestCase):
 
     def test_no_ephemeris_is_not_an_error(self):
         msg = 'Horizons: No ephemeris for target "Mariner 2 (spacecraft)" after A.D. 1962-DEC-31 23:59:25.5602 UT'
-        with mock.patch.object(horizons, "_ephemeris_query", side_effect=FetchError(msg)):
+        with mock.patch.object(horizons, "_ephemeris_query", side_effect=horizons.HorizonsError(msg)):
             e = horizons.ephemeris("-2", NOW, NOW + 3600, 60)
         self.assertEqual(e.rows, [])
         self.assertTrue(e.message.startswith("No ephemeris"))
@@ -166,6 +166,22 @@ class BuildTests(unittest.TestCase):
         with mock.patch.object(horizons, "ephemeris", return_value=eph):
             info, rows = self.b.fetch_ephemeris("-48")
         self.assertEqual((info["status"], rows), ("earth-orbit", []))
+
+    def test_flyby_gets_two_minute_steps(self):
+        # Europa Clipper-like: far at the start of the window, inside 150 000 km later.
+        far = horizons.Ephemeris([(2461372.5, 1.0, 2.0, 0.02), (2461376.5, 1.0, 2.0, 0.0001)])
+        fine = horizons.Ephemeris([(2461372.5, 1.0, 2.0, 0.02), (2461372.501, 1.0, 2.0, 0.02)])
+        with mock.patch.object(horizons, "ephemeris", side_effect=[far, fine]) as q, mock.patch.object(build.time, "sleep"):
+            info, rows = self.b.fetch_ephemeris("-159")
+        self.assertEqual((info["status"], info["step_min"]), ("ok", 2))
+        self.assertEqual(q.call_args_list[1].args[3], 2)
+        self.assertFalse(self.b.needs_fetch({**info, "stop_unix": NOW + 1.5 * 86400}))
+        self.assertTrue(self.b.needs_fetch({**info, "stop_unix": NOW + 0.5 * 86400}))
+
+    def test_horizons_refusal_is_none_not_error(self):
+        with mock.patch.object(horizons, "_ephemeris_query", side_effect=horizons.HorizonsError("Horizons: Trajectory not found.")):
+            info, rows = self.b.fetch_ephemeris("-1100533")
+        self.assertEqual((info["status"], info["message"], rows), ("none", "Trajectory not found.", []))
 
     def test_checks(self):
         build.check(15000, 40, {"tle_count": 15800, "spacecraft_ok": 45})

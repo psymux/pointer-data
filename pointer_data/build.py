@@ -32,14 +32,18 @@ EXTRA_MISSING_RECHECK = 7 * DAY
 EXTRA_PER_RUN = 40
 BODY_LIST_MAX_AGE = DAY
 
-# Spacecraft ephemerides. Distant craft move slowly across the sky, so hourly
-# samples over a week are plenty. Within NEAR_AU (lunar orbiters, L1/L2) the
-# motion and parallax need 10-minute samples, over a shorter window. Inside
-# EARTH_ORBIT_AU the craft is better tracked as a satellite from its TLE.
+# Spacecraft ephemerides, sampled by how close the craft comes in the window.
+# Distant craft move slowly across the sky, so hourly samples over a week are
+# plenty. Within NEAR_AU (lunar orbiters, L1/L2) the motion and parallax need
+# 10-minute samples. A craft that comes inside EARTH_ORBIT_AU (an Earth
+# flyby, a high elliptical orbit) gets 2-minute samples over 2 days. One that
+# stays inside it all window is in Earth orbit: track it from its TLE.
 FAR = {"window": 7 * DAY, "step_min": 60, "refresh_when_left": 6 * DAY}
 NEAR = {"window": 3 * DAY, "step_min": 10, "refresh_when_left": 2 * DAY}
+FLYBY = {"window": 2 * DAY, "step_min": 2, "refresh_when_left": 1 * DAY}
+BANDS = {b["step_min"]: b for b in (FAR, NEAR, FLYBY)}
 NEAR_AU = 0.05
-EARTH_ORBIT_AU = 0.001
+EARTH_ORBIT_AU = 0.001  # 150 000 km
 NO_EPHEM_RECHECK = 7 * DAY
 ERROR_RECHECK = 90 * 60
 HORIZONS_BUDGET = 20 * 60  # seconds of Horizons queries per run
@@ -158,7 +162,7 @@ class Builder:
             return True
         status, checked = s.get("status"), s.get("checked", 0)
         if status == "ok":
-            band = NEAR if s.get("step_min") == NEAR["step_min"] else FAR
+            band = BANDS.get(s.get("step_min"), FLYBY)
             return s.get("stop_unix", 0) - self.now < band["refresh_when_left"]
         if status == "error":
             return self.now - checked > ERROR_RECHECK
@@ -169,13 +173,13 @@ class Builder:
         eph = self._query(body_id, start, FAR)
         if not eph.rows:
             return {"status": "none", "message": eph.message}, []
-        if min(r[3] for r in eph.rows) < EARTH_ORBIT_AU:
+        nearest = min(r[3] for r in eph.rows)
+        if max(r[3] for r in eph.rows) < EARTH_ORBIT_AU:
             return {"status": "earth-orbit", "message": "in Earth orbit: track it as a satellite"}, []
-        band = FAR
-        if min(r[3] for r in eph.rows) < NEAR_AU:
-            band = NEAR
+        band = FLYBY if nearest < EARTH_ORBIT_AU else NEAR if nearest < NEAR_AU else FAR
+        if band is not FAR:
             time.sleep(HORIZONS_PAUSE)
-            eph = self._query(body_id, start, NEAR)
+            eph = self._query(body_id, start, band)
             if not eph.rows:
                 return {"status": "none", "message": eph.message}, []
         stop = jd_to_unix(eph.rows[-1][0])

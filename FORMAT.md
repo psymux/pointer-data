@@ -63,8 +63,10 @@ A query that is just a number is a catalogue number: look in `tle/` directly.
 
 `status`:
 - `ok`: `spacecraft/<id>.csv` exists.
-- `none`: Horizons has no data for now (mission over, or not launched).
-- `earth-orbit`: within 150 000 km of Earth; track it as a satellite instead.
+- `none`: Horizons has no data for now (mission over, not launched, or
+  Horizons can't compute it); rechecked weekly.
+- `earth-orbit`: within 150 000 km of Earth for the whole week; track it
+  as a satellite instead.
 - `error`, `unchecked`: no data this time; may appear on a later build.
 
 ## `spacecraft/<id>.csv`: ephemerides
@@ -76,8 +78,16 @@ A query that is just a number is a catalogue number: look in `tle/` directly.
 
 - Geocentric, so one file works for every site. Astrometric RA/Dec in the
   ICRF (J2000) frame, light time included, range in AU.
-- From 1 h before the build. Craft farther than 0.05 AU: hourly samples over
-  7 days. Nearer (lunar orbiters, L1/L2): 10-minute samples over 3 days.
+- From 1 h before the build, sampled by how close the craft comes:
+
+  | Nearest in the window | Step | Window |
+  |---|---|---|
+  | beyond 0.05 AU | 60 min | 7 days |
+  | 0.001–0.05 AU (lunar orbiters, L1/L2) | 10 min | 3 days |
+  | inside 0.001 AU (Earth flybys, high orbits) | 2 min | 2 days |
+
+  `step_min` in the index says which. A device short of memory can keep just
+  the rows around now.
 
 To point at it from a site:
 1. Interpolate RA, Dec and range at the time (mind the RA wrap at 360°).
