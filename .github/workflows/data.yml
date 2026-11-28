@@ -1,0 +1,82 @@
+# Fetch what has gone stale, check it, and publish the site to GitHub Pages.
+# A failed build doesn't deploy, so the last good site stays live.
+name: Data
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"  # every 2 h: Celestrak updates GP data every 2 h
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["pointer_data/**", "sources/**", ".github/workflows/data.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: write  # keepalive step
+    # env:
+    #   POINTER_DATA_CONTACT: https://github.com/OWNER/pointer-data  # added to the User-Agent
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Test
+        run: python -m unittest discover -s tests
+
+      # The cache holds the raw downloads and when each was fetched, so a run
+      # only queries what has gone stale. Losing it just means a full fetch.
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: data-cache-${{ github.run_id }}
+          restore-keys: data-cache-
+
+      - name: Build
+        run: python -m pointer_data --out site --cache cache
+
+      - name: Save cache
+        if: always() && hashFiles('cache/state.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: cache
+          key: data-cache-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      # GitHub disables scheduled workflows in a public repo after 60 days
+      # without activity. Re-enabling it through the API resets that.
+      - name: Keep the schedule alive
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable data.yml --repo "$GITHUB_REPOSITORY"
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
