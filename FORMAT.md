@@ -61,6 +61,14 @@ A query that is just a number is a catalogue number: look in `tle/` directly.
   "message": "No ephemeris for target \"Mariner 2 (spacecraft)\" after A.D. 1962-DEC-31 ..."}]
 ```
 
+`spacecraft/index.txt` has the same entries, sorted by name, as lines a
+device can stream without holding the whole index in memory:
+
+```
+-31|Voyager 1|1977-084A|ok
+-2|Mariner 2|1962-041A|none
+```
+
 `status`:
 - `ok`: `spacecraft/<id>.csv` exists.
 - `none`: Horizons has no data for now (mission over, not launched, or

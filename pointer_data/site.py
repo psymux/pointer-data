@@ -5,6 +5,7 @@ Layout (all under v1/, described in FORMAT.md):
   tle/<catnr // 100>.txt   3-line TLEs, sorted by catalogue number
   search/<key>.txt         catnr|name|launch_date|intdes, one object per line
   spacecraft/index.json    every Horizons spacecraft and whether it has data
+  spacecraft/index.txt     the same as id|name|designation|status lines
   spacecraft/<id>.csv      jd_ut,ra_deg,dec_deg,delta_au (geocentric, ICRF)
 """
 
@@ -123,6 +124,11 @@ def write(
     sc_index = json.dumps(entries, separators=(",", ":")).encode()
     (v1 / "spacecraft" / "index.json").write_bytes(sc_index)
     sc_digest.update(sc_index)
+    # The same, as lines a small device can stream and match one at a time.
+    sc_lines = "".join(
+        "|".join(_clean_field(str(e.get(k, ""))) for k in ("id", "name", "designation", "status")) + "\n" for e in entries
+    ).encode()
+    (v1 / "spacecraft" / "index.txt").write_bytes(sc_lines)
     sc_ok = sum(1 for e in entries if e["status"] == "ok")
 
     manifest = {

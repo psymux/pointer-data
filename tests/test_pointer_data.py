@@ -127,6 +127,9 @@ class SiteTests(unittest.TestCase):
             self.assertEqual(index[1]["rows"], 2)
             self.assertEqual(len((v1 / "spacecraft" / "-31.csv").read_text().splitlines()), 3)
             self.assertFalse((v1 / "spacecraft" / "-2.csv").exists())
+            self.assertEqual(
+                (v1 / "spacecraft" / "index.txt").read_text(), "-2|Mariner 2||none\n-31|Voyager 1|1977-084A|ok\n"
+            )
             self.assertEqual(json.loads((v1 / "manifest.json").read_text()), m)
             self.assertEqual((m["schema"], m["tle"]["count"], m["spacecraft"]["with_ephemeris"]), (1, 1, 1))
             self.assertTrue((out / "index.html").exists())
