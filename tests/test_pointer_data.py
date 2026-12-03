@@ -205,9 +205,17 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.b.sources["tle"], NOW - 3 * 3600)
         self.assertTrue(self.b.warnings)
 
+    def test_day_old_tles_publish(self):
+        # GitHub runs the schedule about daily: one failed fetch mustn't fail the build.
+        self.cache.path("raw", "active.tle").write_text("\n".join(ISS) + "\n")
+        self.cache.section("celestrak")["active_fetched"] = NOW - 25 * 3600
+        with mock.patch.object(build.celestrak, "group", side_effect=FetchError("down")):
+            sets = self.b.active_tles()
+        self.assertEqual([s.catnr for s in sets], [25544])
+
     def test_too_old_tles_fail(self):
         self.cache.path("raw", "active.tle").write_text("\n".join(ISS) + "\n")
-        self.cache.section("celestrak")["active_fetched"] = NOW - 13 * 3600
+        self.cache.section("celestrak")["active_fetched"] = NOW - build.TLE_TOO_OLD - 3600
         with mock.patch.object(build.celestrak, "group", side_effect=FetchError("down")):
             with self.assertRaises(SystemExit):
                 self.b.active_tles()

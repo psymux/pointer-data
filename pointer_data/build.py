@@ -25,7 +25,9 @@ HOUR = 3600
 DAY = 86400
 
 TLE_MAX_AGE = 110 * 60  # the workflow runs every 2 h: fetch on every run
-TLE_TOO_OLD = 12 * HOUR  # fail rather than publish TLEs older than this
+TLE_TOO_OLD = 36 * HOUR  # fail rather than publish TLEs older than this: GitHub runs
+# the 2-hourly schedule only about once a day, so one failed Celestrak fetch
+# leaves ~24 h old TLEs; devices treat the site as stale at 48 h
 SATCAT_MAX_AGE = DAY
 EXTRA_MAX_AGE = 12 * HOUR
 EXTRA_MISSING_RECHECK = 7 * DAY

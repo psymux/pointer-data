@@ -21,7 +21,8 @@ Small; poll it (hourly is plenty) to learn what changed.
 ```
 
 - `tle.updated_unix`: when Celestrak's data was fetched. Treat the site as
-  stale if this is more than 24 h old.
+  stale if this is more than 48 h old (the build publishes TLEs up to 36 h
+  old when a Celestrak fetch fails).
 - `sha256` values change whenever that section's content does; compare
   them to skip refetching.
 
